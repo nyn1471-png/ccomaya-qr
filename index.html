@@ -1,0 +1,209 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>CCOMAYA - Quét mã QR</title>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: Arial, sans-serif;
+  background: #f4f7fb;
+  color: #17365d;
+}
+
+.container {
+  max-width: 500px;
+  margin: 25px auto;
+  padding: 22px;
+  background: white;
+  border-radius: 18px;
+  box-shadow: 0 3px 15px #0001;
+}
+
+h2 { text-align: center; }
+
+.note {
+  text-align: center;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+#reader {
+  width: 100%;
+  margin: 20px auto;
+}
+
+button {
+  width: 100%;
+  padding: 15px;
+  border: 0;
+  border-radius: 10px;
+  background: #1f4e78;
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+  margin-top: 12px;
+}
+
+button.secondary {
+  background: #64748b;
+}
+
+input {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 17px;
+  margin-top: 10px;
+}
+
+#status {
+  padding: 12px;
+  margin-top: 15px;
+  border-radius: 10px;
+  background: #e8f6ed;
+  color: #17683b;
+  text-align: center;
+  line-height: 1.5;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>CCOMAYA</h2>
+<h3 style="text-align:center">QUÉT MÃ ƯU ĐÃI</h3>
+
+<p class="note">
+Đưa mã QR vào khung camera để quét.
+Sau khi quét thành công, mã sẽ được gửi về trang thu ngân.
+</p>
+
+<div id="reader"></div>
+
+<div id="status">Đang chuẩn bị camera...</div>
+
+<button onclick="startCamera()">MỞ CAMERA</button>
+
+<input
+  id="manualCode"
+  placeholder="Hoặc nhập mã ưu đãi thủ công"
+>
+
+<button class="secondary" onclick="sendCode(manualCode.value)">
+XÁC NHẬN MÃ
+</button>
+
+<button class="secondary" onclick="stopCamera()">
+ĐÓNG CAMERA
+</button>
+
+</div>
+
+<script>
+let scanner = null;
+let scanning = false;
+let sent = false;
+
+function setStatus(text) {
+  document.getElementById('status').textContent = text;
+}
+
+async function startCamera() {
+  if (scanning) return;
+
+  if (!window.Html5Qrcode) {
+    setStatus('Không tải được thư viện quét QR. Kiểm tra Internet.');
+    return;
+  }
+
+  try {
+    scanner = new Html5Qrcode('reader');
+
+    await scanner.start(
+      { facingMode: 'environment' },
+      {
+        fps: 10,
+        qrbox: { width: 230, height: 230 }
+      },
+      (decodedText) => {
+        if (sent) return;
+        sendCode(decodedText);
+      },
+      () => {}
+    );
+
+    scanning = true;
+    setStatus('Camera đã mở. Hãy đưa mã QR vào khung quét.');
+
+  } catch (error) {
+    setStatus('Không mở được camera: ' + error.message);
+  }
+}
+
+async function stopCamera() {
+  if (scanner && scanning) {
+    try {
+      await scanner.stop();
+      await scanner.clear();
+    } catch (e) {}
+  }
+
+  scanning = false;
+  scanner = null;
+}
+
+async function sendCode(code) {
+  code = String(code || '').trim();
+
+  if (!code || sent) {
+    if (!code) setStatus('Vui lòng nhập hoặc quét mã QR.');
+    return;
+  }
+
+  sent = true;
+  setStatus('Đã đọc mã. Đang gửi về CCOMAYA...');
+
+  await stopCamera();
+
+  if (window.opener && !window.opener.closed) {
+    window.opener.postMessage(
+      {
+        type: 'CCOMAYA_QR_RESULT',
+        code: code
+      },
+      '*'
+    );
+
+    setStatus('Đã gửi mã về trang thu ngân. Đang đóng trang quét...');
+
+    setTimeout(() => window.close(), 700);
+
+  } else {
+    sent = false;
+    document.getElementById('manualCode').value = code;
+    setStatus('Không tìm thấy trang thu ngân đang mở. Hãy sao chép mã để nhập thủ công.');
+  }
+}
+
+window.addEventListener('beforeunload', () => {
+  if (scanner && scanning) scanner.stop().catch(() => {});
+});
+
+</script>
+</body>
+</html>
